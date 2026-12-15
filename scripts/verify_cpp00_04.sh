@@ -40,8 +40,7 @@ expect_contains()
 {
 	local name=$1 needle=$2 output
 	shift 2
-	output=$("$@" 2>&1)
-	if grep -Fq -- "$needle" <<< "$output"; then
+	if output=$("$@" 2>&1) && grep -Fq -- "$needle" <<< "$output"; then
 		pass "$name"
 	else
 		fail "$name"
@@ -63,7 +62,8 @@ done
 
 # 1. ビルド（-Wall -Wextra -Werror -std=c++98 は各 Makefile が指定）
 for dir in "${dirs[@]}"; do
-	if make -C "$ROOT/$dir" CXX="$CXX_BIN" >"$RUN_DIR/build.log" 2>&1 && [ -x "$(exe "$dir")" ]; then
+	if make -C "$ROOT/$dir" CXX="$CXX_BIN" re >"$RUN_DIR/build.log" 2>&1 \
+		&& [ -x "$(exe "$dir")" ] && make -C "$ROOT/$dir" -q CXX="$CXX_BIN"; then
 		pass "build $dir"
 	else
 		fail "build $dir"
@@ -110,7 +110,15 @@ else
 	fail 'cpp00/ex01 truncates long fields with a dot'
 fi
 
-expect_contains 'cpp01/ex02 prints the same address' 'string' "$(exe cpp01/ex02)"
+if "$(exe cpp01/ex02)" >"$RUN_DIR/brain.txt" && awk '
+	/^Address / { if (!addresses++) first = $NF; if ($NF != first) exit 1 }
+	/^Value / && /HI THIS IS BRAIN$/ { values++ }
+	END { if (addresses != 3 || values != 3 || first !~ /^0x[0-9a-fA-F]+$/) exit 1 }
+' "$RUN_DIR/brain.txt"; then
+	pass 'cpp01/ex02 variable, pointer and reference agree'
+else
+	fail 'cpp01/ex02 variable, pointer and reference agree'
+fi
 
 printf 'hello world\nhello again\nno match\n' >"$RUN_DIR/sed_in.txt"
 printf 'bye world\nbye again\nno match\n' >"$RUN_DIR/sed_expected.txt"
@@ -131,6 +139,42 @@ if (cd "$RUN_DIR" && ! "$(exe cpp01/ex04)" does_not_exist a b >/dev/null 2>&1); 
 	pass 'cpp01/ex04 rejects a missing file'
 else
 	fail 'cpp01/ex04 rejects a missing file'
+fi
+
+if grep -Eq '[.][[:space:]]*replace[[:space:]]*\(' "$ROOT/cpp01/ex04/"*.cpp; then
+	fail 'cpp01/ex04 no std::string::replace'
+else
+	pass 'cpp01/ex04 no std::string::replace'
+fi
+
+sed_exe="$(exe cpp01/ex04)"
+mkdir "$RUN_DIR/folder" || exit 1
+if ! "$sed_exe" "$RUN_DIR/folder" a b >"$RUN_DIR/error.txt" \
+	&& grep -q '^Error' "$RUN_DIR/error.txt" && [ ! -e "$RUN_DIR/folder.replace" ]; then
+	pass 'cpp01/ex04 read failure leaves no output'
+else
+	fail 'cpp01/ex04 read failure leaves no output'
+fi
+printf 'aaab\ncd\000ab\ncd' >"$RUN_DIR/multi"
+printf 'aaXX\000XX' >"$RUN_DIR/expected"
+if "$sed_exe" "$RUN_DIR/multi" $'ab\ncd' XX >/dev/null \
+	&& cmp "$RUN_DIR/multi.replace" "$RUN_DIR/expected"; then
+	pass 'cpp01/ex04 multiline matches preserve NUL and final byte'
+else
+	fail 'cpp01/ex04 multiline matches preserve NUL and final byte'
+fi
+: >"$RUN_DIR/empty"
+if "$sed_exe" "$RUN_DIR/empty" a b >/dev/null \
+	&& cmp "$RUN_DIR/empty" "$RUN_DIR/empty.replace"; then
+	pass 'cpp01/ex04 empty file'
+else
+	fail 'cpp01/ex04 empty file'
+fi
+if ! "$sed_exe" "$RUN_DIR/multi" '' b >"$RUN_DIR/error.txt" \
+	&& grep -q '^Error' "$RUN_DIR/error.txt" && cmp "$RUN_DIR/multi.replace" "$RUN_DIR/expected"; then
+	pass 'cpp01/ex04 empty pattern leaves previous output intact'
+else
+	fail 'cpp01/ex04 empty pattern leaves previous output intact'
 fi
 
 harl_filter="$(exe cpp01/ex06)"
