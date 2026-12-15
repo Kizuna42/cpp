@@ -2,27 +2,39 @@
 
 C++98でC++の基礎からSTLまでを学ぶ42 Schoolの演習リポジトリです。実ディレクトリ数は全10 Module・38 Exerciseです。
 
-## 現在の検証範囲
+## 最初の実行
 
-2026-10-01 に CPP09 の評価不合格の指摘を受け、ex00 の厳密な数値範囲判定と ex01 の小数を保持する演算へ修正しました。ex02 は整列結果と Ford–Johnson の比較回数を独立監査しています。今回の対象は CPP09 の 3 課題です。詳細と再実行方法は [CPP09 修正レポート](docs/cpp09-repair.md) と [CPP09 回帰テスト](tests/cpp09/README.md) を参照してください。
+ルートから実行します。C++98 対応の `c++` と `make` を使います。
 
-以下は前回の CPP05〜CPP09 全体監査の記録です。
+```sh
+make -C cpp00/ex00
+./cpp00/ex00/megaphone "Hello, 42"
+make -C cpp09/ex01
+./cpp09/ex01/RPN "5 2 / 2 *"
+```
 
-2026-09-02にCPP05〜CPP09の全16 Exerciseを、current 42 EvalHub HTML criteriaと全sourceに対して最終再監査しました。監査対象source baselineはcommit `e04faff6cdb55e15fa7be1f287fc512235a9d742`で、監査開始時はGitHub `main`とlocal `main`が一致し、worktreeはcleanでした。
+最初の出力は `HELLO, 42` です。後者は逆ポーランド記法で 5 ÷ 2 × 2 を計算します。
+途中の 2.5 を保持すると結果は 5 になります。
 
-- CPP05: 4 Exercise
-- CPP06: 3 Exercise
-- CPP07: 3 Exercise
-- CPP08: 3 Exercise
-- CPP09: 3 Exercise
+| 学びたいこと | 実装 | 確認するポイント |
+|---|---|---|
+| 値とアドレス | [CPP01/ex02](cpp01/ex02/main.cpp) | 変数・ポインタ・参照の表示で、アドレスと値がそれぞれ一致するか |
+| ファイル入出力 | [CPP01/ex04](cpp01/ex04/main.cpp) | 置換後の文字列を再検索せず、改行や末尾のバイトを保てるか |
+| 配列の所有権 | [CPP07/ex02](cpp07/ex02) | コピーした配列の要素を変えたときに元の配列が変わらないか |
+| 比較ソート | [CPP09/ex02](cpp09/ex02) | vector と deque の整列結果と比較回数をどう検証するか |
 
-今回のfresh証拠はmacOS/Apple clang 21での検証スクリプト、全16 binaryのASan+UBSan、current EvalHub `input.csv`、全実装のsource reviewです。Ubuntu/Valgrindは2026-08-24の履歴証拠として分離しています。検証スクリプトにはsubject実行例との完全一致照合と禁止パターン静的検査を含みます。CPP00〜CPP04は今回の監査対象外です。
+## 全38課題を検証する
 
-詳細は次の資料を参照してください。
+```sh
+bash scripts/verify_all.sh
+```
 
-- [CPP05-09 defense notes](REVIEW_NOTES.md)
-- [CPP05-09 comprehensive evaluation](COMPREHENSIVE_EVALUATION.md)
-- [Reproducible verification script](scripts/verify_cpp05_09.sh)
+Bash、`timeout`、Python 3.9 以降が必要です。ローカルの一時コピーで次の順に検査し、
+失敗した組があると終了コード 1 を返します。Valgrind 未導入時は該当検査をスキップします。
+
+1. [CPP00〜04](scripts/verify_cpp00_04.sh) で22課題を再ビルドし、不要な再リンク、実行例、ファイルの入出力を確認します。
+2. [CPP05〜09](scripts/verify_cpp05_09.sh) で16課題のビルド、ヘッダー単独のコンパイル、例外や境界値を確認します。
+3. [CPP09 の追加検査](tests/cpp09/README.md) を `--quick` で実行し、換算、式の評価、ソートを独立した計算と比較します。
 
 ## Exercise構成
 
@@ -56,7 +68,7 @@ make fclean
 c++ -Wall -Wextra -Werror -std=c++98
 ```
 
-実行ファイル名は各Makefileの`NAME`を確認してください。`make test`ターゲットはありません。
+実行ファイル名は各 Makefile の `NAME` を確認してください。課題ごとに `make test` の有無が異なります。
 
 ## CI
 
@@ -97,7 +109,12 @@ docker run --rm -v /path/to/cpp:/src:ro ubuntu:24.04 bash -c \
 - ヘッダーガードとstandalone includeを維持
 - `new`を使う実装は例外経路を含めてリークさせない
 
-## 最新監査結果
+## 過去の監査記録
+
+- [CPP09 の修正レポート](docs/cpp09-repair.md) は2026年10月の換算・演算・比較回数の確認を扱います。
+- [CPP05〜09 の評価レポート](COMPREHENSIVE_EVALUATION.md) と [口頭試問のメモ](REVIEW_NOTES.md) は2026年9月時点の資料です。
+
+下表は当時の CPP05〜09 の記録です。
 
 | 環境 | 結果 |
 |---|---|
@@ -105,5 +122,3 @@ docker run --rm -v /path/to/cpp:/src:ro ubuntu:24.04 bash -c \
 | macOS ASan + UBSan（2026-09-02 fresh） | 16/16 binary PASS |
 | current EvalHub `input.csv`（2026-09-02 fresh） | header+21 dataをexit 0で処理、exact/closest-lowerを手計算照合 |
 | Docker Ubuntu 24.04 aarch64 / g++ 13.3.0 / Valgrind 3.22.0（2026-08-24履歴） | 193 PASS / 0 FAIL / 0 SKIP（Valgrind 17/17） |
-
-最終監査日: 2026-09-02
